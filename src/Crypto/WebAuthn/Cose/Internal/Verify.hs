@@ -45,6 +45,7 @@ import qualified Crypto.PubKey.ECC.Types as ECC
 import qualified Crypto.PubKey.Ed25519 as Ed25519
 import qualified Crypto.PubKey.RSA as RSA
 import qualified Crypto.PubKey.RSA.PKCS15 as RSA
+import qualified Crypto.WebAuthn.Cose.Internal.MLDSA as MLDSA
 import qualified Crypto.WebAuthn.Cose.PublicKey as Cose
 import qualified Crypto.WebAuthn.Cose.PublicKeyWithSignAlg as Cose
 import qualified Crypto.WebAuthn.Cose.SignAlg as Cose
@@ -160,6 +161,13 @@ verify
     if RSA.verify (Just hash) key (Cose.unMessage msg) (Cose.unSignature sig)
       then Right ()
       else Left "RSA Signature invalid"
+verify
+  Cose.PublicKeyWithSignAlg
+    { publicKey = Cose.PublicKey (Cose.PublicKeyMLDSA params (Cose.MLDSAKeyBytes key)),
+      signAlg = Cose.CoseSignAlgMLDSA _
+    }
+  (Cose.Message msg)
+  (Cose.Signature sig) = MLDSA.verify params key msg sig
 verify key _ _ = error $ "PublicKeyWithSignAlg invariant violated for public key " <> show key <> ". This should not occur unless the PublicKeyWithSignAlg module has a bug"
 
 -- | Some crypton 'Hash.HashAlgorithm' type, used as a return value of 'toCryptHashECDSA'

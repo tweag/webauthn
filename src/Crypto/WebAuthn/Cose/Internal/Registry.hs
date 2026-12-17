@@ -19,6 +19,7 @@ module Crypto.WebAuthn.Cose.Internal.Registry
     CoseKeyTypeParameterOKP (..),
     CoseKeyTypeParameterEC2 (..),
     CoseKeyTypeParameterRSA (..),
+    CoseKeyTypeParameterAKP (..),
     parameterCount,
 
     -- * COSE Elliptic Curves
@@ -85,6 +86,8 @@ data CoseKeyType
     -- RSA Key.
     -- See 'CoseKeyTypeParameterRSA' for the parameters specific to this key type.
     CoseKeyTypeRSA
+  | -- | Algorithm Key Pair ([RFC 9964](https://www.rfc-editor.org/rfc/rfc9964.html)).
+    CoseKeyTypeAKP
   deriving (Eq, Show)
 
 -- | Serialises the key type using the @Value@ column from the
@@ -93,11 +96,13 @@ instance Serialise CoseKeyType where
   encode CoseKeyTypeOKP = encodeInt 1
   encode CoseKeyTypeEC2 = encodeInt 2
   encode CoseKeyTypeRSA = encodeInt 3
+  encode CoseKeyTypeAKP = encodeInt 7
   decode =
     decodeIntCanonical >>= \case
       1 -> pure CoseKeyTypeOKP
       2 -> pure CoseKeyTypeEC2
       3 -> pure CoseKeyTypeRSA
+      7 -> pure CoseKeyTypeAKP
       value -> fail $ "Unknown COSE key type " <> show value
 
 -- | [(spec)](https://www.iana.org/assignments/cose/cose.xhtml#key-type-parameters)
@@ -282,11 +287,23 @@ instance Serialise CoseKeyTypeParameterRSA where
       -2 -> pure CoseKeyTypeParameterRSAE
       value -> fail $ "Unknown COSE key type parameter " <> show value <> " for key type RSA"
 
+-- | WebAuthn permits only the public key parameter of an AKP key.
+data CoseKeyTypeParameterAKP = CoseKeyTypeParameterAKPPub
+  deriving (Eq, Show, Bounded, Enum)
+
+instance Serialise CoseKeyTypeParameterAKP where
+  encode CoseKeyTypeParameterAKPPub = encodeInt (-1)
+  decode =
+    decodeIntCanonical >>= \case
+      -1 -> pure CoseKeyTypeParameterAKPPub
+      value -> fail $ "Unexpected COSE key type parameter " <> show value <> " for key type AKP"
+
 -- | The number of parameters for a 'CoseKeyType' relevant for Webauthn public
 -- keys
 parameterCount :: CoseKeyType -> Word
 parameterCount CoseKeyTypeOKP = cardinality @CoseKeyCommonParameter + cardinality @CoseKeyTypeParameterOKP
 parameterCount CoseKeyTypeEC2 = cardinality @CoseKeyCommonParameter + cardinality @CoseKeyTypeParameterEC2
+parameterCount CoseKeyTypeAKP = cardinality @CoseKeyCommonParameter + cardinality @CoseKeyTypeParameterAKP
 parameterCount CoseKeyTypeRSA = cardinality @CoseKeyCommonParameter + cardinality @CoseKeyTypeParameterRSA
 
 -- | A utility function for getting the number of constructors for a type

@@ -1,3 +1,10 @@
+### Unreleased
+
+* Add opt-in verification of ML-DSA-44, ML-DSA-65 and ML-DSA-87 credentials
+  with the `mldsa` Cabal flag and OpenSSL 3.5 or later. Exhaustive matches
+  on `CoseSignAlg` and `UncheckedPublicKey` need to handle the new constructors
+  even when the flag is off.
+
 ### 0.12.0.0
 
 * [#196](https://github.com/tweag/webauthn/pull/196) Add the WebAuthn Level 3

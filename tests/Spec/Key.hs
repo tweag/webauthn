@@ -55,6 +55,7 @@ data KeyPair = KeyPair
   deriving (Eq, Show)
 
 newKeyPair :: (MonadRandom m) => Cose.CoseSignAlg -> m KeyPair
+newKeyPair (Cose.CoseSignAlgMLDSA _) = error "The test authenticator cannot generate ML-DSA keys"
 newKeyPair Cose.CoseSignAlgEdDSA = do
   privKey' <- Ed25519.generateSecretKey
   let privKey =
@@ -159,6 +160,7 @@ sign (Cose.CoseSignAlgRSA (Cose.toCryptHashRSA -> Cose.SomeHashAlgorithmASN1 has
 sign signAlg privKey _ = error $ "sign: Combination of signature algorithm " <> show signAlg <> " and private key " <> show privKey <> " is not valid or supported"
 
 toX509 :: Cose.UncheckedPublicKey -> X509.PubKey
+toX509 Cose.PublicKeyMLDSA {} = error "crypton-x509 does not support ML-DSA keys"
 toX509 (Cose.PublicKeyEdDSA Cose.EdDSAPublicKey {eddsaCurve = Cose.CoseCurveEd25519, ..}) =
   let key = case Ed25519.publicKey $ Cose.unEdDSAKeyBytes eddsaX of
         CryptoFailed err -> error $ "Failed to create a crypton Ed25519 public key of a bytestring with size " <> show (BS.length $ Cose.unEdDSAKeyBytes eddsaX) <> ": " <> show err

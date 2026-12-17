@@ -11,6 +11,7 @@ module Crypto.WebAuthn.Cose.PublicKey
     UncheckedPublicKey (..),
     checkPublicKey,
     PublicKey (PublicKey),
+    MLDSAKeyBytes (..),
     EdDSAKeyBytes (..),
     EdDSAPublicKey (..),
     ECDSAPublicKey (..),
@@ -29,12 +30,18 @@ where
 import qualified Crypto.PubKey.ECC.Prim as ECC
 import qualified Crypto.PubKey.ECC.Types as ECC
 import qualified Crypto.PubKey.Ed25519 as Ed25519
+import qualified Crypto.WebAuthn.Cose.Internal.MLDSA as MLDSA
 import Crypto.WebAuthn.Internal.ToJSONOrphans (PrettyHexByteString (PrettyHexByteString))
 import Data.Aeson (ToJSON)
 import qualified Data.ByteString as BS
 import Data.Text (Text)
 import qualified Data.Text as Text
 import GHC.Generics (Generic)
+
+-- | Raw ML-DSA public key bytes in the COSE AKP @pub@ field.
+newtype MLDSAKeyBytes = MLDSAKeyBytes {unMLDSAKeyBytes :: BS.ByteString}
+  deriving newtype (Eq)
+  deriving (Show, ToJSON) via PrettyHexByteString
 
 -- | [(spec)](https://datatracker.ietf.org/doc/html/draft-ietf-cose-rfc8152bis-algs-12#section-7.2)
 -- This contains the public key bytes.
@@ -143,6 +150,8 @@ data UncheckedPublicKey
     --
     -- Security considerations are [here](https://www.rfc-editor.org/rfc/rfc8812.html#section-5)
     PublicKeyRSA RSAPublicKey
+  | -- | An ML-DSA public key bound to its parameter set.
+    PublicKeyMLDSA MLDSA.MLDSAParameterSet MLDSAKeyBytes
   deriving (Eq, Show, Generic)
 
 -- | An arbitrary and potentially unstable JSON encoding, only intended for
@@ -194,6 +203,10 @@ checkPublicKey key@(PublicKeyECDSA ECDSAPublicKey {..})
   where
     curve = ECC.getCurveByName (toCryptCurveECDSA ecdsaCurve)
     point = ECC.Point ecdsaX ecdsaY
+checkPublicKey key@(PublicKeyMLDSA params (MLDSAKeyBytes bytes))
+  | not MLDSA.mlDSAEnabled = Left "ML-DSA support is disabled"
+  | BS.length bytes /= MLDSA.publicKeySize params = Left "Invalid ML-DSA public key length"
+  | otherwise = Right $ CheckedPublicKey key
 checkPublicKey key = Right $ CheckedPublicKey key
 
 -- | COSE elliptic curves that can be used with EdDSA

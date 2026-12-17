@@ -46,6 +46,11 @@ extra-source-files:
   tests/golden-metadata/**/*.txt
   tests/responses/**/*.json
 
+flag mldsa
+  description: Verify ML-DSA credentials with OpenSSL 3.5 or later
+  default: False
+  manual: True
+
 common sanity
   default-language: Haskell2010
   ghc-options:
@@ -68,6 +73,11 @@ common sanity
 library
   import: sanity
   hs-source-dirs: src
+  other-modules: Crypto.WebAuthn.Cose.Internal.MLDSA
+  if flag(mldsa)
+    pkgconfig-depends: libcrypto >= 3.5
+    c-sources: cbits/mldsa.c
+    cpp-options: -DWITH_MLDSA
   build-depends:
     base                    >= 4.13.0 && < 4.22,
     aeson                   >= 2.0.1 && < 2.4,

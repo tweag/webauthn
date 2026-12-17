@@ -96,6 +96,9 @@ makePublicKeyWithSignAlg key@(P.PublicKey k) alg =
       }
   where
     verifyValid :: P.UncheckedPublicKey -> A.CoseSignAlg -> Either Text ()
+    verifyValid (P.PublicKeyMLDSA params _) (A.CoseSignAlgMLDSA algParams)
+      | params == algParams = pure ()
+    verifyValid P.PublicKeyMLDSA {} alg = Left $ "ML-DSA public key cannot be used with signing algorithm " <> Text.pack (show alg)
     verifyValid P.PublicKeyEdDSA {} A.CoseSignAlgEdDSA = pure ()
     verifyValid P.PublicKeyEdDSA {} alg = Left $ "EdDSA public key cannot be used with signing algorithm " <> Text.pack (show alg)
     verifyValid P.PublicKeyECDSA {} A.CoseSignAlgECDSA {} = pure ()
@@ -107,6 +110,10 @@ makePublicKeyWithSignAlg key@(P.PublicKey k) alg =
 -- using the [CTAP2 canonical CBOR encoding form](https://fidoalliance.org/specs/fido-v2.0-ps-20190130/fido-client-to-authenticator-protocol-v2.0-ps-20190130.html#ctap2-canonical-cbor-encoding-form)
 instance Serialise CosePublicKey where
   encode PublicKeyWithSignAlg {..} = case publicKey of
+    P.PublicKey (P.PublicKeyMLDSA _ (P.MLDSAKeyBytes pub)) ->
+      common R.CoseKeyTypeAKP
+        <> encode R.CoseKeyTypeParameterAKPPub
+        <> encodeBytes pub
     P.PublicKey (P.PublicKeyEdDSA P.EdDSAPublicKey {..}) ->
       common R.CoseKeyTypeOKP
         <> encode R.CoseKeyTypeParameterOKPCrv
@@ -180,6 +187,10 @@ instance Serialise CosePublicKey where
     where
       decodeKey :: Word -> R.CoseKeyType -> A.CoseSignAlg -> Decoder s P.UncheckedPublicKey
       decodeKey n kty alg = case alg of
+        A.CoseSignAlgMLDSA params -> do
+          checkKty R.CoseKeyTypeAKP
+          decodeExpected R.CoseKeyTypeParameterAKPPub
+          P.PublicKeyMLDSA params . P.MLDSAKeyBytes <$> decodeBytesCanonical
         A.CoseSignAlgEdDSA -> decodeEdDSAKey
         A.CoseSignAlgECDSA _ -> decodeECDSAKey
         A.CoseSignAlgRSA _ -> decodeRSAKey
