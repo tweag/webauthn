@@ -85,6 +85,7 @@
               jq
               zlib
               pkg-config
+              openssl
               haskellPackages.cabal-plan
             ];
           };

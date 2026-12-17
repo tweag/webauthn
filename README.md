@@ -45,6 +45,31 @@ of the
 [WebAuthn security considerations chapter](https://www.w3.org/TR/webauthn-2/#sctn-security-considerations)
 before implementing a relying party.
 
+### Optional ML-DSA credentials
+
+The library supports ML-DSA-44, ML-DSA-65 and ML-DSA-87 credential keys
+as defined in [RFC 9964](https://www.rfc-editor.org/rfc/rfc9964.html).
+Verification requires OpenSSL 3.5 or later with an ML-DSA provider and
+`pkg-config` support for `libcrypto`. To enable it, add this stanza to
+your application's `cabal.project` file.
+
+```cabal
+package webauthn
+  flags: +mldsa
+```
+
+Check `mlDSAEnabled` before adding `CoseAlgorithmMLDSA44`,
+`CoseAlgorithmMLDSA65` or `CoseAlgorithmMLDSA87` to `corPubKeyCredParams`.
+Keep a conventional algorithm such as `CoseAlgorithmES256` for authenticators
+that need it. The library uses the same registration and authentication
+functions for all credential types. ML-DSA certificate chains are outside
+the scope of this feature.
+
+The flag defaults to off. A build with the flag off rejects ML-DSA keys.
+Once users register these credentials, keep support enabled on all servers
+that verify them. To run the tests with support enabled, use
+`cabal run test:tests -fmldsa`.
+
 ## Developing the Library
 The [Haskell Language Server (hls)][hls] and [Ormolu][ormolu] are highly
 recommended for the development of this library. The hls

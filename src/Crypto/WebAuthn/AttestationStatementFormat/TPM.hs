@@ -676,6 +676,8 @@ instance M.AttestationStatementFormat Format where
           M.AttestationTypeVerifiable M.VerifiableAttestationTypeUncertain (M.Fido2Chain x5c)
       where
         hashWithCorrectAlgorithm :: (BA.ByteArrayAccess ba, BA.ByteArray bout) => Cose.CoseSignAlg -> ba -> Maybe bout
+        hashWithCorrectAlgorithm (Cose.CoseSignAlgMLDSA _) _ =
+          Nothing
         hashWithCorrectAlgorithm Cose.CoseSignAlgEdDSA _ =
           Nothing
         hashWithCorrectAlgorithm (Cose.CoseSignAlgECDSA Cose.CoseHashAlgECDSASHA256) bytes =

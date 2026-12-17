@@ -14,6 +14,9 @@ module Crypto.WebAuthn.Cose.SignAlg
   ( -- * COSE Algorithms
     CoseSignAlg
       ( ..,
+        CoseAlgorithmMLDSA44,
+        CoseAlgorithmMLDSA65,
+        CoseAlgorithmMLDSA87,
         CoseAlgorithmEdDSA,
         CoseAlgorithmES256,
         CoseAlgorithmES384,
@@ -25,6 +28,8 @@ module Crypto.WebAuthn.Cose.SignAlg
       ),
     fromCoseSignAlg,
     toCoseSignAlg,
+    MLDSAParameterSet (..),
+    mlDSAEnabled,
 
     -- * Hash Algorithms
     CoseHashAlgECDSA (..),
@@ -36,6 +41,7 @@ import Codec.CBOR.Decoding (decodeIntCanonical)
 import Codec.CBOR.Encoding (encodeInt)
 import Codec.Serialise (Serialise)
 import Codec.Serialise.Class (decode, encode)
+import Crypto.WebAuthn.Cose.Internal.MLDSA (MLDSAParameterSet (MLDSA44, MLDSA65, MLDSA87), mlDSAEnabled)
 import Data.Aeson (ToJSON)
 import Data.Text (Text)
 import qualified Data.Text as Text
@@ -96,6 +102,10 @@ data CoseSignAlg
     --
     -- Security considerations are [here](https://www.rfc-editor.org/rfc/rfc8812.html#section-5)
     CoseSignAlgRSA CoseHashAlgRSA
+  | -- | Pure ML-DSA with an empty context, as specified by
+    -- [RFC 9964](https://www.rfc-editor.org/rfc/rfc9964.html).
+    -- Check 'mlDSAEnabled' before offering this algorithm.
+    CoseSignAlgMLDSA MLDSAParameterSet
   deriving (Eq, Show, Ord, Generic)
 
 -- | An arbitrary and potentially unstable JSON encoding, only intended for
@@ -215,6 +225,18 @@ pattern CoseAlgorithmRS512 = CoseSignAlgRSA CoseHashAlgRSASHA512
 pattern CoseAlgorithmRS1 :: CoseSignAlg
 pattern CoseAlgorithmRS1 = CoseSignAlgRSA CoseHashAlgRSASHA1
 
+-- | ML-DSA-44 (COSE algorithm -48).
+pattern CoseAlgorithmMLDSA44 :: CoseSignAlg
+pattern CoseAlgorithmMLDSA44 = CoseSignAlgMLDSA MLDSA44
+
+-- | ML-DSA-65 (COSE algorithm -49).
+pattern CoseAlgorithmMLDSA65 :: CoseSignAlg
+pattern CoseAlgorithmMLDSA65 = CoseSignAlgMLDSA MLDSA65
+
+-- | ML-DSA-87 (COSE algorithm -50).
+pattern CoseAlgorithmMLDSA87 :: CoseSignAlg
+pattern CoseAlgorithmMLDSA87 = CoseSignAlgMLDSA MLDSA87
+
 -- | Serialises COSE Algorithms using the @Value@ column from the
 -- [COSE Algorithms registry](https://www.iana.org/assignments/cose/cose.xhtml#algorithms).
 -- This uses the 'fromCoseSignAlg' and 'toCoseSignAlg' functions to do the
@@ -235,6 +257,9 @@ fromCoseSignAlg (CoseSignAlgRSA CoseHashAlgRSASHA1) = -65535
 fromCoseSignAlg (CoseSignAlgRSA CoseHashAlgRSASHA512) = -259
 fromCoseSignAlg (CoseSignAlgRSA CoseHashAlgRSASHA384) = -258
 fromCoseSignAlg (CoseSignAlgRSA CoseHashAlgRSASHA256) = -257
+fromCoseSignAlg (CoseSignAlgMLDSA MLDSA87) = -50
+fromCoseSignAlg (CoseSignAlgMLDSA MLDSA65) = -49
+fromCoseSignAlg (CoseSignAlgMLDSA MLDSA44) = -48
 fromCoseSignAlg (CoseSignAlgECDSA CoseHashAlgECDSASHA512) = -36
 fromCoseSignAlg (CoseSignAlgECDSA CoseHashAlgECDSASHA384) = -35
 fromCoseSignAlg CoseSignAlgEdDSA = -8
@@ -249,6 +274,9 @@ toCoseSignAlg (-65535) = pure (CoseSignAlgRSA CoseHashAlgRSASHA1)
 toCoseSignAlg (-259) = pure (CoseSignAlgRSA CoseHashAlgRSASHA512)
 toCoseSignAlg (-258) = pure (CoseSignAlgRSA CoseHashAlgRSASHA384)
 toCoseSignAlg (-257) = pure (CoseSignAlgRSA CoseHashAlgRSASHA256)
+toCoseSignAlg (-50) = pure CoseAlgorithmMLDSA87
+toCoseSignAlg (-49) = pure CoseAlgorithmMLDSA65
+toCoseSignAlg (-48) = pure CoseAlgorithmMLDSA44
 toCoseSignAlg (-36) = pure (CoseSignAlgECDSA CoseHashAlgECDSASHA512)
 toCoseSignAlg (-35) = pure (CoseSignAlgECDSA CoseHashAlgECDSASHA384)
 toCoseSignAlg (-8) = pure CoseSignAlgEdDSA

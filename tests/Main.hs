@@ -9,7 +9,9 @@ module Main
   )
 where
 
+import Codec.Serialise (deserialiseOrFail, serialise)
 import Crypto.Hash (hash)
+import qualified Crypto.WebAuthn.Cose.PublicKeyWithSignAlg as Cose
 import qualified Crypto.WebAuthn.Cose.SignAlg as Cose
 import qualified Crypto.WebAuthn.Encoding.WebAuthnJson as WJ
 import qualified Crypto.WebAuthn.Metadata as Meta
@@ -21,7 +23,7 @@ import qualified Data.Aeson as Aeson
 import qualified Data.ByteString as BS
 import qualified Data.ByteString as ByteString
 import qualified Data.ByteString.Lazy as LazyByteString
-import Data.Either (isRight)
+import Data.Either (isLeft, isRight)
 import Data.Foldable (for_)
 import qualified Data.Hourglass as HG
 import Data.List (intercalate)
@@ -39,7 +41,7 @@ import qualified PublicKeySpec
 import Spec.Util (decodeFile, predeterminedDateTime, timeZero, toEither)
 import qualified System.Directory as Directory
 import System.FilePath ((</>))
-import Test.Hspec (Spec, describe, it, shouldSatisfy)
+import Test.Hspec (Spec, describe, it, shouldBe, shouldSatisfy)
 import qualified Test.Hspec as Hspec
 import Test.QuickCheck.Instances.Text ()
 
@@ -120,6 +122,7 @@ main = Hspec.hspec $ do
         "tests/responses/assertion/"
   -- Test public key related tests
   describe "PublicKey" PublicKeySpec.spec
+  describe "ML-DSA" $ mlDSASpec registry
   describe
     "Metadata"
     MetadataSpec.spec
@@ -465,3 +468,49 @@ defaultPublicKeyCredentialRequestOptions c =
       M.coaHints = [],
       M.coaExtensions = Nothing
     }
+
+-- The fixtures use Go 1.27 crypto/mldsa and a 32-byte all-zero test seed
+-- for each parameter set. SignDeterministic signs authenticatorData ||
+-- SHA256(clientDataJSON) with an empty context.
+mlDSASpec :: Service.MetadataServiceRegistry -> Spec
+mlDSASpec registry =
+  for_
+    [ ("mldsa44.json", Cose.CoseAlgorithmMLDSA44),
+      ("mldsa65.json", Cose.CoseAlgorithmMLDSA65),
+      ("mldsa87.json", Cose.CoseAlgorithmMLDSA87)
+    ]
+    $ \(file, alg) -> describe (show alg) $ do
+      registration <- Hspec.runIO $ WJ.wjDecodeCredentialRegistration <$> decodeFile ("tests/responses/attestation" </> file)
+      if not Cose.mlDSAEnabled
+        then
+          it "rejects credentials when ML-DSA is disabled" $
+            registration `shouldSatisfy` isLeft
+        else do
+          credential <- Hspec.runIO $ either (fail . show) pure registration
+          let origins = NE.singleton "https://example.org"
+              rpHash = M.RpIdHash $ hash ("example.org" :: BS.ByteString)
+              defaults = defaultPublicKeyCredentialCreationOptions credential
+              options = defaults {M.corPubKeyCredParams = [M.CredentialParameters M.CredentialTypePublicKey alg]}
+              register opts = toEither $ O.verifyRegistrationResponse origins rpHash registry predeterminedDateTime opts credential
+          it "rejects an algorithm the relying party did not offer" $
+            register defaults `shouldSatisfy` \case
+              Left (O.RegistrationPublicKeyAlgorithmDisallowed _ actual NE.:| []) -> actual == alg
+              _ -> False
+          it "registers the key, preserves its COSE encoding and verifies the assertion" $ do
+            result <- either (fail . show) pure $ register options
+            let entry = O.rrEntry result
+                bytes = LazyByteString.fromStrict $ M.unPublicKeyBytes $ O.cePublicKeyBytes entry
+            key <- either (fail . show) pure $ deserialiseOrFail @Cose.CosePublicKey bytes
+            Cose.signAlg key `shouldBe` alg
+            serialise key `shouldBe` bytes
+            login <- either (fail . show) pure . WJ.wjDecodeCredentialAuthentication =<< decodeFile ("tests/responses/assertion" </> file)
+            let request = (defaultPublicKeyCredentialRequestOptions login) {M.coaRpId = Just "example.org", M.coaUserVerification = M.UserVerificationRequirementRequired}
+                authenticate = toEither . O.verifyAuthenticationResponse origins rpHash Nothing entry request
+                response = M.cResponse login
+                signature = M.unAssertionSignature $ M.araSignature response
+                tamper sig = login {M.cResponse = response {M.araSignature = M.AssertionSignature sig}}
+            authenticate login `shouldSatisfy` isRight
+            for_ [BS.init signature, signature <> "x", BS.map (+ 1) signature] $ \invalid ->
+              authenticate (tamper invalid) `shouldSatisfy` \case
+                Left (O.AuthenticationSignatureInvalid _ NE.:| []) -> True
+                _ -> False
